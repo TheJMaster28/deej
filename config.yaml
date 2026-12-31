@@ -19,6 +19,9 @@ slider_mapping:
 invert_sliders: false
 
 # settings for connecting to the arduino board
+# to find the board by its USB ID instead of a fixed port, uncomment device_id and fill in your board's vendor and product IDs
+# device_id: "VID:PID"
+# com_port is only used if device_id is not set
 com_port: COM4
 baud_rate: 9600
 

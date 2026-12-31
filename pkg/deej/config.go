@@ -13,15 +13,28 @@ import (
 	"github.com/omriharel/deej/pkg/deej/util"
 )
 
+// ConnectionInfo holds the user's settings for connecting to the arduino board
+type ConnectionInfo struct {
+	COMPort  string
+	DeviceID string
+	BaudRate int
+}
+
+// Target returns a user-friendly description of what these settings connect to
+func (ci ConnectionInfo) Target() string {
+	if ci.DeviceID != "" {
+		return "device " + ci.DeviceID
+	}
+
+	return ci.COMPort
+}
+
 // CanonicalConfig provides application-wide access to configuration fields,
 // as well as loading/file watching logic for deej's configuration file
 type CanonicalConfig struct {
 	SliderMapping *sliderMap
 
-	ConnectionInfo struct {
-		COMPort  string
-		BaudRate int
-	}
+	ConnectionInfo ConnectionInfo
 
 	InvertSliders bool
 
@@ -51,6 +64,7 @@ const (
 	configKeySliderMapping       = "slider_mapping"
 	configKeyInvertSliders       = "invert_sliders"
 	configKeyCOMPort             = "com_port"
+	configKeyDeviceID            = "device_id"
 	configKeyBaudRate            = "baud_rate"
 	configKeyNoiseReductionLevel = "noise_reduction"
 
@@ -88,6 +102,7 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 	userConfig.SetDefault(configKeySliderMapping, map[string][]string{})
 	userConfig.SetDefault(configKeyInvertSliders, false)
 	userConfig.SetDefault(configKeyCOMPort, defaultCOMPort)
+	userConfig.SetDefault(configKeyDeviceID, "")
 	userConfig.SetDefault(configKeyBaudRate, defaultBaudRate)
 
 	internalConfig := viper.New()
@@ -225,6 +240,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 
 	// get the rest of the config fields - viper saves us a lot of effort here
 	cc.ConnectionInfo.COMPort = cc.userConfig.GetString(configKeyCOMPort)
+	cc.ConnectionInfo.DeviceID = strings.TrimSpace(cc.userConfig.GetString(configKeyDeviceID))
 
 	cc.ConnectionInfo.BaudRate = cc.userConfig.GetInt(configKeyBaudRate)
 	if cc.ConnectionInfo.BaudRate <= 0 {

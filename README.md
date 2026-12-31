@@ -1,6 +1,9 @@
 ### Additions
 
 -  added a Serial Refresh function to tray tool to refresh serial connection for when it is no longer responding
+-  added a `device_id` setting to find the Arduino by its USB ID (e.g. `"2341:8036"` for a Leonardo) instead of a fixed COM port, so it still connects when the port number changes
+-  Serial Refresh now shows a notification with the reason if it fails to reconnect
+-  fixed building for 64-bit Windows with newer Go versions (tested with Go 1.27)
 
 # deej
 
@@ -105,6 +108,9 @@ slider_mapping:
 invert_sliders: false
 
 # settings for connecting to the arduino board
+# to find the board by its USB ID instead of a fixed port, uncomment device_id and fill in your board's vendor and product IDs
+# device_id: "VID:PID"
+# com_port is only used if device_id is not set
 com_port: COM4
 baud_rate: 9600
 
@@ -113,6 +119,9 @@ baud_rate: 9600
 noise_reduction: default
 ```
 
+-  `device_id` finds your board by its USB vendor and product IDs, so it keeps working if its COM port number changes
+   -  On Windows, find yours in Device Manager under "Ports (COM & LPT)": right-click the board > Properties > Details > Hardware Ids. `USB\VID_2341&PID_8036` means `"2341:8036"`
+   -  On Linux, run `lsusb`
 -  `master` is a special option to control the master volume of the system _(uses the default playback device)_
 -  `mic` is a special option to control your microphone's input level _(uses the default recording device)_
 -  `deej.unmapped` is a special option to control all apps that aren't bound to any slider ("everything else")

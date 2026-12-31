@@ -146,24 +146,10 @@ func (d *Deej) run() {
 		if err := d.serial.Start(); err != nil {
 			d.logger.Warnw("Failed to start first-time serial connection", "error", err)
 
-			// If the port is busy, that's because something else is connected - notify and quit
-			if errors.Is(err, os.ErrPermission) {
-				d.logger.Warnw("Serial port seems busy, notifying user and closing",
-					"comPort", d.config.ConnectionInfo.COMPort)
+			d.notifyConnectionError(err)
 
-				d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", d.config.ConnectionInfo.COMPort),
-					"This serial port is busy, make sure to close any serial monitor or other deej instance.")
-
-				d.signalStop()
-
-				// also notify if the COM port they gave isn't found, maybe their config is wrong
-			} else if errors.Is(err, os.ErrNotExist) {
-				d.logger.Warnw("Provided COM port seems wrong, notifying user and closing",
-					"comPort", d.config.ConnectionInfo.COMPort)
-
-				d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", d.config.ConnectionInfo.COMPort),
-					"This serial port doesn't exist, check your configuration and make sure it's set correctly.")
-
+			// if the port is busy, missing or misconfigured there's no point in carrying on
+			if errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist) || errors.Is(err, errInvalidDeviceID) {
 				d.signalStop()
 			}
 		}
@@ -180,6 +166,33 @@ func (d *Deej) run() {
 		// exit with 0
 		os.Exit(0)
 	}
+}
+
+// notifyConnectionError tells the user why we couldn't connect to their board
+func (d *Deej) notifyConnectionError(err error) {
+	info := d.config.ConnectionInfo
+	title := fmt.Sprintf("Can't connect to %s!", info.Target())
+	message := "Please check deej's logs for more details."
+
+	switch {
+	case errors.Is(err, errInvalidDeviceID):
+		title = "Invalid device ID!"
+		message = fmt.Sprintf("%s should look like 2341:8036, check your configuration.", configKeyDeviceID)
+
+	// something else is connected to it
+	case errors.Is(err, os.ErrPermission):
+		message = "This serial port is busy, make sure to close any serial monitor or other deej instance."
+
+	case errors.Is(err, os.ErrNotExist) && info.DeviceID != "":
+		title = fmt.Sprintf("Can't find %s!", info.Target())
+		message = "Make sure your board is plugged in and that your configuration is set correctly."
+
+	case errors.Is(err, os.ErrNotExist):
+		message = "This serial port doesn't exist, check your configuration and make sure it's set correctly."
+	}
+
+	d.logger.Warnw("Notifying user about connection failure", "target", info.Target(), "error", err)
+	d.notifier.Notify(title, message)
 }
 
 func (d *Deej) signalStop() {

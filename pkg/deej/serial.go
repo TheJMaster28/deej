@@ -26,6 +26,7 @@ type SerialIO struct {
 
 	stopChannel chan bool
 	connected   bool
+	connInfo    ConnectionInfo
 	connOptions serial.OpenOptions
 	conn        io.ReadWriteCloser
 
@@ -65,19 +66,22 @@ func NewSerialIO(deej *Deej, logger *zap.SugaredLogger) (*SerialIO, error) {
 	return sio, nil
 }
 
-
-func (sio *SerialIO) Restart() {
+// Restart closes the current connection, if there is one, and attempts to connect again
+func (sio *SerialIO) Restart() error {
 	const stopDelay = 50 * time.Millisecond
 
 	sio.Stop()
 
+	// let the connection close
 	<-time.After(stopDelay)
 
 	if err := sio.Start(); err != nil {
-		sio.logger.Warnw("Failed to renew connection after parameter change", "error", err)
-	} else {
-		sio.logger.Debug("Renewed connection successfully")
+		sio.logger.Warnw("Failed to renew connection", "error", err)
+		return err
 	}
+
+	sio.logger.Debug("Renewed connection successfully")
+	return nil
 }
 
 // Start attempts to connect to our arduino chip
@@ -89,6 +93,15 @@ func (sio *SerialIO) Start() error {
 		return errors.New("serial: connection already active")
 	}
 
+	// remember which settings we've used, so that we can tell when they change
+	sio.connInfo = sio.deej.config.ConnectionInfo
+
+	portName, err := sio.resolvePortName(sio.connInfo)
+	if err != nil {
+		sio.logger.Warnw("Failed to find serial port", "target", sio.connInfo.Target(), "error", err)
+		return fmt.Errorf("find serial port: %w", err)
+	}
+
 	// set minimum read size according to platform (0 for windows, 1 for linux)
 	// this prevents a rare bug on windows where serial reads get congested,
 	// resulting in significant lag
@@ -98,8 +111,8 @@ func (sio *SerialIO) Start() error {
 	}
 
 	sio.connOptions = serial.OpenOptions{
-		PortName:        sio.deej.config.ConnectionInfo.COMPort,
-		BaudRate:        uint(sio.deej.config.ConnectionInfo.BaudRate),
+		PortName:        portName,
+		BaudRate:        uint(sio.connInfo.BaudRate),
 		DataBits:        8,
 		StopBits:        1,
 		MinimumReadSize: uint(minimumReadSize),
@@ -110,7 +123,6 @@ func (sio *SerialIO) Start() error {
 		"baudRate", sio.connOptions.BaudRate,
 		"minReadSize", minimumReadSize)
 
-	var err error
 	sio.conn, err = serial.Open(sio.connOptions)
 	if err != nil {
 
@@ -182,19 +194,12 @@ func (sio *SerialIO) setupOnConfigReload() {
 				}()
 
 				// if connection params have changed, attempt to stop and start the connection
-				if sio.deej.config.ConnectionInfo.COMPort != sio.connOptions.PortName ||
-					uint(sio.deej.config.ConnectionInfo.BaudRate) != sio.connOptions.BaudRate {
+				if sio.deej.config.ConnectionInfo != sio.connInfo {
 
 					sio.logger.Info("Detected change in connection parameters, attempting to renew connection")
-					sio.Stop()
 
-					// let the connection close
-					<-time.After(stopDelay)
-
-					if err := sio.Start(); err != nil {
-						sio.logger.Warnw("Failed to renew connection after parameter change", "error", err)
-					} else {
-						sio.logger.Debug("Renewed connection successfully")
+					if err := sio.Restart(); err != nil {
+						sio.deej.notifyConnectionError(err)
 					}
 				}
 			}

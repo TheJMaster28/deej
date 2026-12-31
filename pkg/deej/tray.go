@@ -73,9 +73,11 @@ func (d *Deej) initializeTray(onDone func()) {
 				case <-refreshSerial.ClickedCh:
 					logger.Info("Refresh Serial Session clicked, triggering serial refresh")
 
-					d.serial.Restart()
-
-					d.notifier.Notify(fmt.Sprintf("Restarting Serial Session %s", d.config.ConnectionInfo.COMPort), "")
+					if err := d.serial.Restart(); err != nil {
+						d.notifyConnectionError(err)
+					} else {
+						d.notifier.Notify(fmt.Sprintf("Restarted serial connection to %s", d.config.ConnectionInfo.Target()), "")
+					}
 				}
 			}
 		}()

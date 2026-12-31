@@ -1,24 +1,22 @@
 @ECHO OFF
 
-IF "%GOPATH%"=="" GOTO NOGO
-IF NOT EXIST %GOPATH%\bin\rsrc.exe GOTO INSTALL
-:POSTINSTALL
-ECHO Creating pkg/deej/cmd/rsrc.syso
-%GOPATH%\bin\rsrc -manifest pkg\deej\assets\deej.manifest  -ico pkg\deej\assets\logo.ico -o pkg\deej\cmd\rsrc_windows.syso
+REM set repo root in relation to script path to avoid cwd dependency
+SET "DEEJ_ROOT=%~dp0..\..\..\.."
+SET "RSRC=go run github.com/akavel/rsrc@v0.10.2"
+SET "ASSETS=%DEEJ_ROOT%\pkg\deej\assets"
+
+REM the go linker needs a resource file matching the target architecture, and picks it by the file name's suffix
+FOR %%A IN (amd64 386) DO (
+    ECHO Creating pkg/deej/cmd/rsrc_windows_%%A.syso
+    %RSRC% -arch %%A -manifest "%ASSETS%\deej.manifest" -ico "%ASSETS%\logo.ico" -o "%DEEJ_ROOT%\pkg\deej\cmd\rsrc_windows_%%A.syso"
+    IF ERRORLEVEL 1 GOTO RSRCFAIL
+)
+
+ECHO Done.
 GOTO DONE
 
-:INSTALL
-ECHO Installing rsrc...
-go get  github.com/akavel/rsrc
-IF ERRORLEVEL 1 GOTO GETFAIL
-GOTO POSTINSTALL
-
-:GETFAIL
-ECHO Failure running go get  github.com/akavel/rsrc.  Ensure that go and git are in PATH
-GOTO DONE
-
-:NOGO
-ECHO GOPATH environment variable not set
-GOTO DONE
+:RSRCFAIL
+ECHO Failed to create resource files. See above output for details.
+EXIT /B 1
 
 :DONE
